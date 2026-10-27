@@ -162,3 +162,36 @@ After those changes, the backend is ready for cloud tests.
 
 
 Follow-up dispositions: migration has cascading player/shop foreign keys. auth/getShop writer locks changed to FOR NO KEY UPDATE, preserving serialized writers while allowing FK KEY SHARE; quote/request row locks remain FOR UPDATE. Added seventeenth PostgreSQL regression racing fresh quote vs stale request refresh. The persist-COMMIT failure fix was independently made before this response and is retained: failed commit propagates connection error503 and destroys the client rather than returning a phantom quote409. Reviewer says backend ready for cloud tests after these mechanical fixes. No passing cloud test claim yet.
+
+
+## Cloud verification finding and cleanup review
+Cloud run40451738525 passed TypeScript/domain checks but9 of17 database tests exposed unchanged-quote false positives. PostgreSQL JSONB reorders object keys, so opaque nested JSON.stringify fingerprints were wrong. Fingerprints now project every price/identity field into fixed-order scalar tuples, sort line/shortfall arrays, and compare aggregate scalar counts. Added an actual JSONB round-trip acceptance regression.
+
+Cleanup review (actual Claude):
+**Verdict:** the retention logic is sound and bounded. There is one real race that can still leak stock, plus two smaller mechanical issues.
+
+**What's correct**
+- `now()` is fixed for the whole transaction, so "expired" means the same thing in every statement.
+- Deleting shops first means every surviving accepted request belongs to a live shop. The tombstone is then kept only while it is actually needed.
+- Retention ends when the shop expires, as long as `df_shops.expires_at` is NOT NULL and can't be extended indefinitely. Please confirm that.
+- The delete order is right: players (cascading their requests) go before quotes, so freed quotes are collected in the same pass.
+
+**Mechanical flaws**
+1. **Accept-vs-purge race (stock leak).** Under READ COMMITTED, the player DELETE's `NOT EXISTS` sees a *pending* request. A merchant then commits `pending→accepted`, deducting stock. The cascade still deletes the request row after waiting on its lock, so the deducted stock is never restored. Changing `status` doesn't fire an FK check, so nothing blocks this. Fix: inside the accept transition, run `SELECT 1 FROM df_players WHERE id=$1 AND expires_at>now() FOR KEY SHARE` and reject the accept if no row comes back. That rejects accepts for expired players and serialises against the delete.
+2. **`NOT IN` with NULLs.** If `df_requests.quote_id` is nullable, a single NULL makes `NOT IN` evaluate to unknown, and no quotes are ever purged. Use `NOT EXISTS (SELECT 1 FROM df_requests r WHERE r.quote_id=q.id)`.
+3. **Shop FK.** This assumes `df_requests.shop_id` is `ON DELETE CASCADE`. Without it, the first statement fails and the whole purge rolls back.
+
+**Privacy minimisation**
+- Only `data` is wiped. Any other player columns (display name, contact details, token hash) survive in the tombstone. Null or overwrite them in the same UPDATE. Clearing the token hash also gives you defence in depth beyond the auth expiry check.
+- Accepted requests may carry player-entered fields such as messages or contact info. Retaining those is arguably necessary for fulfilment, but document that as the deliberate exception.
+
+**Test gaps**
+- The `fulfilled` terminal path isn't covered.
+- No test checks that an expired shop with an accepted request lets the player be deleted in the same purge.
+- No test checks that pending requests are cascaded.
+- No test for a NULL `quote_id`.
+- The accept race can't be tested deterministically, but a test that accepting a request for an expired player is rejected covers the fix.
+
+
+
+Disposition: expired-player requested rows are first atomically cancelled, serializing their row lock with merchant accept. If accept wins, the cancellation rechecks status and skips it; the next SQL statement sees accepted and retains a redacted/revoked player tombstone. Accept also checks active player with FK-compatible FOR KEY SHARE. Accepted obligations remain releasable by live merchant; expired credentials cannot recover holdings. After fulfil/release the next cleanup deletes tombstone. Expired shops deleted first; quote purge uses NOT EXISTS. df_requests quote_id/shop_id are NOT NULL and shop/player FKs cascade. Tests now20 cases, including unchanged JSONB quote, expired pending rejection, accepted-holder expiry/redaction/release. Delayed retention of pickup handle/code is necessary until merchant fulfil/release; no email or phone collected.

@@ -40,7 +40,13 @@ function quoteDiff(before:Quote,after:Quote):LineDiff[]{
  const a=totals(before),b=totals(after);
  return [...new Set([...a.keys(),...b.keys()])].sort().map(cardId=>({cardId,before:a.get(cardId)||{quantity:0,totalCents:0},after:b.get(cardId)||{quantity:0,totalCents:0}})).filter(x=>JSON.stringify(x.before)!==JSON.stringify(x.after));
 }
-function quoteFingerprint(q:Quote):string{return JSON.stringify({lines:[...q.lines].sort((a,b)=>a.sku.localeCompare(b.sku)||a.requestedCardId.localeCompare(b.requestedCardId)),shortfalls:q.shortfalls,total:q.totalCents})}
+function quoteFingerprint(q:Quote):string{
+ const lines=q.lines.map(l=>[l.sku,l.cardId,l.requestedCardId,l.quantity,l.priceCents,l.condition,l.variantId??null])
+  .sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));
+ const shortfalls=q.shortfalls.map(s=>[s.cardId,s.unavailable,s.budgetExcluded])
+  .sort((a,b)=>String(a[0]).localeCompare(String(b[0])));
+ return JSON.stringify([lines,shortfalls,q.totalCents,q.requestedCount,q.availableCount,q.unavailableCount,q.budgetExcludedCount]);
+}
 export class Service {
  public pool:Pool;
  constructor(pool:Pool){this.pool=pool}
@@ -218,6 +224,10 @@ export class Service {
      let changedShop:Shop|undefined;
      const deduct=row.status==='requested' && input.status==='accepted';
      const restore=row.status==='accepted' && input.status==='released';
+     if(deduct){
+      const active=await c.query('SELECT id FROM df_players WHERE id=$1 AND expires_at>now() FOR KEY SHARE',[row.player_id]);
+      if(!active.rows[0])fail(409,'expired','The player workspace expired. Reject this request instead');
+     }
      if(deduct || restore){
       const inventory=shop.inventory.map(i=>({...i}));
       if(deduct)for(const line of (row.quote as Quote).lines){
@@ -263,9 +273,23 @@ export class Service {
  }
  async purge():Promise<{deleted:number}>{
   return transaction(this.pool,async c=>{
-   const quotes=await c.query('DELETE FROM df_quotes WHERE expires_at<now() AND id NOT IN (SELECT quote_id FROM df_requests)');
-   const players=await c.query('DELETE FROM df_players WHERE expires_at<now()');
+   // Expired shops have no live stock ledger. Delete them first so their requests
+   // cannot retain player tombstones unnecessarily.
    const shops=await c.query('DELETE FROM df_shops WHERE expires_at<now()');
+   // Serialize expiry cancellation against accept using the same request row.
+   // If accept won, UPDATE rechecks status and skips it; the following statement
+   // then sees accepted and retains the player's tombstone.
+   await c.query(`UPDATE df_requests r SET status='cancelled' FROM df_players p
+    WHERE r.player_id=p.id AND p.expires_at<now() AND r.status='requested'`);
+   // An accepted request still owns deducted stock in a live shop. Preserve its
+   // expired player's FK tombstone until the merchant fulfils or releases it.
+   // Private holdings are erased immediately; expired credentials stay unusable.
+   await c.query(`UPDATE df_players p SET data='{"collection":{},"decks":[]}'::jsonb,token_hash='expired:'||p.id,revision=revision+1
+    WHERE expires_at<now() AND (data<>'{"collection":{},"decks":[]}'::jsonb OR token_hash NOT LIKE 'expired:%')
+    AND EXISTS(SELECT 1 FROM df_requests r WHERE r.player_id=p.id AND r.status='accepted')`);
+   const players=await c.query(`DELETE FROM df_players p WHERE expires_at<now()
+    AND NOT EXISTS(SELECT 1 FROM df_requests r WHERE r.player_id=p.id AND r.status='accepted')`);
+   const quotes=await c.query('DELETE FROM df_quotes q WHERE expires_at<now() AND NOT EXISTS(SELECT 1 FROM df_requests r WHERE r.quote_id=q.id)');
    const rates=await c.query('DELETE FROM df_rates WHERE expires_at<now()');
    return {deleted:(quotes.rowCount||0)+(players.rowCount||0)+(shops.rowCount||0)+(rates.rowCount||0)};
   });

@@ -192,6 +192,36 @@ describe.skipIf(!connectionString)('PostgreSQL service integrity',()=>{
    expect((await fetch(origin+'/?action=unknown')).status).toBe(404);
   }finally{await new Promise<void>((resolve,reject)=>server.close(e=>e?reject(e):resolve()))}
  });
+ it('accepts an unchanged quote after PostgreSQL JSONB key-order normalization',async()=>{
+  const q=await quote();
+  const persisted=(await pool.query('SELECT quote FROM df_quotes WHERE id=$1',[q.quoteId])).rows[0].quote;
+  expect(persisted).toEqual(q.quote);
+  const result=await service.execute('request.create',{quoteId:q.quoteId,idempotencyKey:randomUUID(),displayHandle:''},player.token);
+  expect(result.request.quote.totalCents).toBe(q.quote.totalCents);
+ });
+ it('expires pending requests before deleting player rows and rejects expired-player accepts',async()=>{
+  const r=await request();
+  await pool.query("UPDATE df_players SET expires_at=now()-interval '1 second' WHERE id=$1",[player.id]);
+  await expect(service.execute('request.transition',{id:r.id,status:'accepted'},merchant.token)).rejects.toMatchObject({status:409,code:'expired'});
+  await service.purge();
+  expect((await pool.query('SELECT 1 FROM df_players WHERE id=$1',[player.id])).rowCount).toBe(0);
+  expect((await service.execute('shop.get',undefined,'',{id:shop.id})).shop.inventory[0].quantity).toBe(1);
+ });
+ it('retains accepted stock obligations after player expiry, without retaining private holdings',async()=>{
+  const r=await request();
+  await service.execute('request.transition',{id:r.id,status:'accepted'},merchant.token);
+  await pool.query("UPDATE df_players SET expires_at=now()-interval '1 second' WHERE id=$1",[player.id]);
+  await service.purge();
+  await expect(service.execute('player.get',undefined,player.token,{id:player.id})).rejects.toMatchObject({status:404});
+  const tombstone=(await pool.query('SELECT data FROM df_players WHERE id=$1',[player.id])).rows[0];
+  expect(tombstone.data).toEqual({collection:{},decks:[]});
+  expect((await service.execute('request.list',undefined,merchant.token,{shopId:shop.id})).requests[0].id).toBe(r.id);
+  expect((await service.execute('shop.get',undefined,'',{id:shop.id})).shop.inventory[0].quantity).toBe(0);
+  await service.execute('request.transition',{id:r.id,status:'released'},merchant.token);
+  expect((await service.execute('shop.get',undefined,'',{id:shop.id})).shop.inventory[0].quantity).toBe(1);
+  await service.purge();
+  expect((await pool.query('SELECT 1 FROM df_players WHERE id=$1',[player.id])).rowCount).toBe(0);
+ });
  it('expires quotes and purges expired resources without partial writes',async()=>{
   const q=await quote();
   await pool.query("UPDATE df_quotes SET expires_at=now()-interval '1 second' WHERE id=$1",[q.quoteId]);
