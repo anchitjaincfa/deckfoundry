@@ -1,4 +1,4 @@
-name: Production smoke
+name: Production API smoke
 on:
   workflow_dispatch:
     inputs:
@@ -25,13 +25,4 @@ jobs:
         env:
           APP_DATABASE_URL: ${{ secrets.RUNTIME_DATABASE_URL }}
       - run: node scripts/check-health.mjs
-      - run: npx playwright install --with-deps chromium webkit
-      - run: npm run test:e2e
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: always()
-        with:
-          name: production-browser-evidence
-          path: |
-            playwright-report
-            test-results
-          retention-days: 7
+      - run: node scripts/production-api-smoke.mjs
