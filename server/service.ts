@@ -1,11 +1,11 @@
 import {createHash,randomBytes,randomUUID,timingSafeEqual} from 'node:crypto';
 import {Pool,type PoolClient} from 'pg';
 import {z} from 'zod';
-import {DeckLineSchema,PlayerDataSchema,QuoteOptionsSchema,ShopSaveSchema,TRANSITIONS,type Access,type Player,type Shop,type Quote,type QuoteEnvelope,type PullRequest,type RequestStatus,type DeckLine,type QuoteOptions,type LineDiff} from '../src/lib/types';
-import {cards,starterCollection,starterDecks,starterInventory,demoShop} from '../src/lib/seed';
-import {priceWants,shopifyCartUrl} from '../src/lib/domain';
-import {transaction} from './db';
-import {HttpError,fail} from './errors';
+import {DeckLineSchema,PlayerDataSchema,QuoteOptionsSchema,ShopSaveSchema,TRANSITIONS,type Access,type Player,type Shop,type Quote,type QuoteEnvelope,type PullRequest,type RequestStatus,type DeckLine,type QuoteOptions,type LineDiff} from '../src/lib/types.js';
+import {cards,starterCollection,starterDecks,starterInventory,demoShop} from '../src/lib/seed.js';
+import {priceWants,shopifyCartUrl} from '../src/lib/domain.js';
+import {transaction} from './db.js';
+import {HttpError,fail} from './errors.js';
 
 type Row=Record<string,any>;
 type Meta={ip:string};

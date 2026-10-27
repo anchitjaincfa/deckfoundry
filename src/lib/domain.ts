@@ -1,5 +1,5 @@
-import { CONDITION_RANK, DeckLineSchema, InventoryItemSchema, QuoteOptionsSchema } from './types';
-import type {Card,Collection,DeckLine,Diagnostic,Gap,InventoryItem,Quote,QuoteLine,QuoteOptions,Shop,Strip} from './types';
+import { CONDITION_RANK, DeckLineSchema, InventoryItemSchema, QuoteOptionsSchema } from './types.js';
+import type {Card,Collection,DeckLine,Diagnostic,Gap,InventoryItem,Quote,QuoteLine,QuoteOptions,Shop,Strip} from './types.js';
 
 const compare=(a:string,b:string)=>a<b?-1:a>b?1:0;
 const normalize=(s:string)=>s.normalize('NFKC').toLowerCase().replace(/[’‘]/g,"'").replace(/\s+/g,' ').trim();

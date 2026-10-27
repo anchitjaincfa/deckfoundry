@@ -1,7 +1,7 @@
 import type {IncomingMessage,ServerResponse} from 'node:http';
-import {Service} from './service';
-import {getPool} from './db';
-import {HttpError} from './errors';
+import {Service} from './service.js';
+import {getPool} from './db.js';
+import {HttpError} from './errors.js';
 export interface ApiRequest extends IncomingMessage {body?:unknown}
 const READ=new Set(['health','shop.get','player.get','request.list','cleanup']);
 const WRITE=new Set(['player.create','player.save','player.rotate','shop.create','shop.save','shop.rotate','quote.create','request.create','request.transition']);
