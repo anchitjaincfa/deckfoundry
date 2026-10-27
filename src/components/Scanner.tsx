@@ -6,6 +6,41 @@ import {parseStrip,rankCandidates} from '../lib/domain';
 import type {Card} from '../lib/types';
 import './components.css';
 
+export function imageDimensions(bytes:Uint8Array):{width:number;height:number}{
+ const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+ const word=(at:number)=>String.fromCharCode(...bytes.subarray(at,at+4));
+ let width=0,height=0;
+ if(bytes.length>=24&&view.getUint32(0)===0x89504e47&&word(12)==='IHDR'){width=view.getUint32(16);height=view.getUint32(20)}
+ else if(bytes.length>=4&&bytes[0]===255&&bytes[1]===216){
+  let at=2;
+  while(at+3<bytes.length){
+   if(bytes[at++]!==255)continue;
+   while(bytes[at]===255)at++;
+   const marker=bytes[at++];
+   if(marker===217||marker===218)break;
+   if(marker===0||marker===1||(marker>=208&&marker<=215))continue;
+   if(at+2>bytes.length)break;
+   const length=view.getUint16(at);
+   if(length<2||at+length>bytes.length)break;
+   if([192,193,194,195,197,198,199,201,202,203,205,206,207].includes(marker)&&length>=7){height=view.getUint16(at+3);width=view.getUint16(at+5);break}
+   at+=length;
+  }
+ }else if(bytes.length>=30&&word(0)==='RIFF'&&word(8)==='WEBP'){
+  let at=12;
+  while(at+8<=bytes.length){
+   const kind=word(at),size=view.getUint32(at+4,true),data=at+8;
+   if(data+size>bytes.length)break;
+   if(kind==='VP8X'&&size>=10){width=Math.max(width,1+bytes[data+4]+(bytes[data+5]<<8)+(bytes[data+6]<<16));height=Math.max(height,1+bytes[data+7]+(bytes[data+8]<<8)+(bytes[data+9]<<16))}
+   if(kind==='VP8 '&&size>=10&&bytes[data+3]===157&&bytes[data+4]===1&&bytes[data+5]===42){width=Math.max(width,view.getUint16(data+6,true)&16383);height=Math.max(height,view.getUint16(data+8,true)&16383)}
+   if(kind==='VP8L'&&size>=5&&bytes[data]===47){const bits=view.getUint32(data+1,true);width=Math.max(width,1+(bits&16383));height=Math.max(height,1+((bits>>>14)&16383))}
+   at=data+size+(size%2);
+  }
+ }
+ if(!width||!height)throw new Error('This photo has an unsupported or damaged image header.');
+ if(width*height>20_000_000)throw new Error('Choose a photo below 20 megapixels.');
+ return {width,height};
+}
+
 interface ScannerProps {onConfirm:(cardId:string,quantity:number)=>void;onClose:()=>void}
 export default function Scanner({onConfirm,onClose}:ScannerProps){
  const dialog=useRef<HTMLDialogElement>(null);
@@ -46,22 +81,21 @@ export default function Scanner({onConfirm,onClose}:ScannerProps){
   return [...new Map([...direct,...ranked].map(c=>[c.id,c])).values()].slice(0,5);
  },[search]);
  async function pickFile(next?:File){
+  if(busy)return;
   const picked=++pickSeq.current;
-  setError('');setSelected(null);
+  setError('');setSelected(null);setFile(null);setPreview('');
+  if(previewRef.current){URL.revokeObjectURL(previewRef.current);previewRef.current=null}
   if(!next)return;
   if(!['image/jpeg','image/png','image/webp'].includes(next.type)){setError('Choose a JPEG, PNG, or WebP photo.');return}
   if(next.size>10*1024*1024){setError('Choose an image smaller than 10 MB.');return}
   try{
-   const image=await createImageBitmap(next,{imageOrientation:'from-image'});
-   const tooLarge=image.width*image.height>20_000_000;
-   const tooSmall=image.width<80||image.height<80;
-   image.close();
-   if(tooLarge||tooSmall){setError(tooLarge?'Choose a photo below 20 megapixels.':'This photo is too small to read.');return}
+   const dimensions=imageDimensions(new Uint8Array(await next.arrayBuffer()));
    if(!mounted.current||pickSeq.current!==picked)return;
+   if(dimensions.width<80||dimensions.height<80){setError('This photo is too small to read.');return}
    if(previewRef.current)URL.revokeObjectURL(previewRef.current);
    const url=URL.createObjectURL(next);previewRef.current=url;
    setFile(next);setPreview(url);setStatus('');
-  }catch{if(mounted.current&&pickSeq.current===picked)setError('This image could not be opened. Try another photo or search below.')}
+  }catch(cause){if(mounted.current&&pickSeq.current===picked)setError(cause instanceof Error?cause.message:'This image could not be opened. Try another photo or search below.')}
  }
  function cancelScan(){
   generation.current++;abortRef.current?.();abortRef.current=null;void workerRef.current?.terminate();workerRef.current=null;
@@ -69,6 +103,7 @@ export default function Scanner({onConfirm,onClose}:ScannerProps){
  }
  async function recognize(){
   if(!file||busy)return;
+  pickSeq.current++;
   const current=++generation.current;
   const live=()=>mounted.current&&generation.current===current;
   setBusy(true);setError('');setSelected(null);setProgress(0);setStatus('Loading the private, on-device reader…');
@@ -79,7 +114,9 @@ export default function Scanner({onConfirm,onClose}:ScannerProps){
   void abort.catch(()=>{});
   let timeout:ReturnType<typeof setTimeout>|undefined;
   try{
-   image=await createImageBitmap(file,{imageOrientation:'from-image'});
+   const dimensions=imageDimensions(new Uint8Array(await file.arrayBuffer()));
+   const decodeScale=Math.min(1,2000/dimensions.width,3000/dimensions.height);
+   image=await createImageBitmap(file,{imageOrientation:'from-image',resizeWidth:Math.max(1,Math.round(dimensions.width*decodeScale)),resizeHeight:Math.max(1,Math.round(dimensions.height*decodeScale)),resizeQuality:'high'});
    if(!live())return;
    if(image.width*image.height>20_000_000)throw new Error('Image is too large.');
    const top=region==='strip'?Math.floor(image.height*.7):0;
@@ -95,7 +132,7 @@ export default function Scanner({onConfirm,onClose}:ScannerProps){
    const {createWorker,PSM}=await import('tesseract.js');
    if(!live())return;
    timeout=setTimeout(()=>{
-    if(live()){generation.current++;abortRef.current?.();abortRef.current=null;void workerRef.current?.terminate();workerRef.current=null;setBusy(false);setError('The reader timed out. Try a clearer photo or search manually.')}
+    if(live()){generation.current++;abortRef.current?.();abortRef.current=null;void workerRef.current?.terminate();workerRef.current=null;setBusy(false);setStatus('Scan stopped. You can search manually.');setProgress(0);setError('The reader timed out. Try a clearer photo or search manually.')}
    },90000);
    const loading=createWorker('eng',1,{
     workerPath:'/ocr/'+tesseractPackage.version+'/worker.min.js',corePath:'/ocr/'+tesseractPackage.version+'/core',langPath:'/ocr/'+tesseractPackage.version+'/lang',workerBlobURL:false,cacheMethod:'none',
@@ -127,7 +164,7 @@ export default function Scanner({onConfirm,onClose}:ScannerProps){
   onConfirm(selected.id,quantity);
   onClose();
  }
- return <dialog ref={dialog} className="sc-dialog" aria-labelledby="sc-title" onCancel={onClose} onClose={onClose}>
+ return <dialog ref={dialog} className="sc-dialog" aria-labelledby="sc-title" onClose={()=>{if(mounted.current&&!dialog.current?.open)onClose()}}>
   <div className="sc-heading"><div><span className="sc-eyebrow">COLLECTION READER · EXPERIMENTAL</span><h2 id="sc-title">Find your card.</h2></div><button type="button" className="sc-close" aria-label="Close card scanner" onClick={onClose}>×</button></div>
   <p className="sc-intro">Photograph one card on a plain surface. Keep the bottom collector number sharp and avoid glare. Photos stay in your browser.</p>
   <div className="sc-upload"><label htmlFor="sc-photo"><strong>{preview?'Choose another card photo':'Take or choose a card photo'}</strong><span>JPEG, PNG, WebP · up to 10 MB and 20 MP</span></label><input id="sc-photo" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={event=>{const next=event.currentTarget.files?.[0];event.currentTarget.value='';void pickFile(next)}}/></div>
@@ -138,7 +175,7 @@ export default function Scanner({onConfirm,onClose}:ScannerProps){
   <div className="sc-manual"><label htmlFor="sc-search">Search by name, set code, or collector number</label><input ref={searchInput} id="sc-search" value={search} disabled={busy} placeholder="e.g. Dragapult or TWM 130" maxLength={4000} onChange={event=>{setSearch(event.target.value);setSelected(null)}}/><p>Suggestions cover this app’s curated catalogue. OCR can misread printings; confirm the name, set, and number.</p></div>
   <div className="sc-candidates" role="group" aria-label="Card suggestions">{candidates.map(card=><button type="button" className={'sc-candidate'+(selected?.id===card.id?' sc-selected':'')} key={card.id} aria-pressed={selected?.id===card.id} disabled={busy} onClick={()=>setSelected(card)}>{card.image?<img src={card.image} alt="" loading="lazy"/>:<span className="sc-energy" aria-hidden="true">ϟ</span>}<span><strong>{card.name}</strong><small>{card.setCode} · {card.number}</small></span><span className="sc-check" aria-hidden="true">{selected?.id===card.id?'✓':'+'}</span></button>)}</div>
   {search&&!candidates.length&&<p className="sc-empty">No catalogue match. Try just the card name or its set code and number.</p>}
-  <div className="sc-confirm"><label htmlFor="sc-quantity">Copies<input id="sc-quantity" type="number" min="1" max="60" step="1" value={quantity} onChange={event=>setQuantity(Number(event.target.value))}/></label><button type="button" className="sc-primary" disabled={!selected||busy||!Number.isInteger(quantity)||quantity<1||quantity>60} onClick={confirm}>{selected?'Confirm '+selected.name:'Select a card to confirm'}</button></div>
+  <div className="sc-confirm"><label htmlFor="sc-quantity">Copies<input id="sc-quantity" disabled={busy} type="number" min="1" max="60" step="1" value={quantity} onChange={event=>setQuantity(Number(event.target.value))}/></label><button type="button" className="sc-primary" disabled={!selected||busy||!Number.isInteger(quantity)||quantity<1||quantity>60} onClick={confirm}>{selected?'Confirm '+selected.name:'Select a card to confirm'}</button></div>
   <p className="sc-footnote">Recognition is a suggestion, not a verified identification. No card enters your collection until you confirm.</p>
  </dialog>
 }

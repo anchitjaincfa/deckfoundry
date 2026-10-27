@@ -26,3 +26,13 @@ No tests/build run on the Mac. Root cloud CI must typecheck/build and browser-te
 
 ## Review 2
 A second real Claude invocation reviews the corrected asynchronous scanner and merchant save/state paths before final handoff. Results appended in the final component commit.
+
+## Review 2 result and disposition
+Claude confirmed abort racing/late termination, generation guards, URL revocation, CAS refresh/rethrow, explicit CSV diff and busy guards are correct. It requested these additional fixes:
+- Prevent pending file picks swapping the image during recognition; recognize invalidates pick sequence, file input is disabled while scanning.
+- Guard all late metadata/error results by current pick sequence.
+- Reject >20MP from PNG/JPEG/WebP metadata BEFORE full bitmap decode, then decode with bounded resize. Added imageDimensions helper and five cloud unit fixtures covering slices, malformed headers, metadata segment skipping, and malicious oversized dimensions.
+- Clear rejected previous photo; remove duplicate cancel/close callbacks; clear timeout status/progress; disable quantity while busy.
+- Merchant effect already depends on dirty (confirmed in source), so save-resolution revision synchronization is correct.
+- Prevent accept/release while a draft is dirty; disable stale-discard and key-rotation controls while busy; label draft exports; invalidate CSV preview after table edits.
+All adopted. Native close handler also ignores cleanup-close events if StrictMode already reopened the dialog.
