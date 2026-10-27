@@ -1,0 +1,277 @@
+{
+  "snapshotDate": "2026-10-26",
+  "provider": "TCGdex",
+  "documentation": "https://tcgdex.dev/rest/cards",
+  "licenseNote": "Provider metadata snapshot. Card art hotlinked, not redistributed. Pokémon/Nintendo/Creatures/GAME FREAK trademarks; no affiliation. Rules legality not certified. Prices and stock fictional.",
+  "scope": "34 curated Scarlet & Violet-era card printings, not full catalog",
+  "setAliases": {
+    "sv01": "SVI",
+    "sv02": "PAL",
+    "sv03": "OBF",
+    "sv04": "PAR",
+    "sv05": "TEF",
+    "sv06": "TWM",
+    "sve": "SVE"
+  },
+  "collectorDenominators": {
+    "SVI": 198,
+    "PAL": 193,
+    "OBF": 197,
+    "PAR": 182,
+    "TEF": 162,
+    "TWM": 167,
+    "SVE": 24
+  },
+  "entries": [
+    {
+      "id": "sv06-128",
+      "url": "https://api.tcgdex.net/v2/en/cards/sv06-128",
+      "sourceSha256": "67638e58c29d3df2f6b309efdafe223ecb5da6d02a784de7339a9e5cdc1c7909",
+      "providerSetId": "sv06",
+      "hasProviderImage": true
+    },
+    {
+      "id": "sv06-129",
+      "url": "https://api.tcgdex.net/v2/en/cards/sv06-129",
+      "sourceSha256": "8b06e45261987420e483c98ba3bc5bd13a889011d9023b4e1c50f5046523d0bb",
+      "providerSetId": "sv06",
+      "hasProviderImage": true
+    },
+    {
+      "id": "sv06-130",
+      "url": "https://api.tcgdex.net/v2/en/cards/sv06-130",
+      "sourceSha256": "25dbe46d73ee48aa1d1f26420a2d764ebb7bff683264497066ec9cf588dc72e7",
+      "providerSetId": "sv06",
+      "hasProviderImage": true
+    },
+    {
+      "id": "sv03-125",
+      "url": "https://api.tcgdex.net/v2/en/cards/sv03-125",
+      "sourceSha256": "99949eaed5844a5c8bbd39f7fd1e0774d260bb465b6be7a275ad79825482a7f2",
+      "providerSetId": "sv03",
+      "hasProviderImage": true
+    },
+    {
+      "id": "sv03-026",
+      "url": "https://api.tcgdex.net/v2/en/cards/sv03-026",
+      "sourceSha256": "8756e5b61d2ad6ff346fef13155d050fb8ffa9c9f72fd7d54061e78e281d9cca",
+      "providerSetId": "sv03",
+      "hasProviderImage": true
+    },
+    {
+      "id": "sv03-027",
+      "url": "https://api.tcgdex.net/v2/en/cards/sv03-027",
+      "sourceSha256": "a3cd04eb2ab23c10d3e336080b71ef38c5c4d9bdf6ec136b148edc835d0a841e",
+      "providerSetId": "sv03",
+      "hasProviderImage": true
+    },
+    {
+      "id": "sv03-164",
+      "url": "https://api.tcgdex.net/v2/en/cards/sv03-164",
+      "sourceSha256": "b8526cce04e27b943c6a7dfb3bb60345ef5be21a85fc67d452b69e0118195b65",
+      "providerSetId": "sv03",
+      "hasProviderImage": true
+    },
+    {
+      "id": "sv02-185",
+      "url": "https://api.tcgdex.net/v2/en/cards/sv02-185",
+      "sourceSha256": "7cfdf34449b5b3e5811ccb6098370eb03462dcf17823851fb77990c95ac70322",
+      "providerSetId": "sv02",
+      "hasProviderImage": true
+    },
+    {
+      "id": "sv02-172",
+      "url": "https://api.tcgdex.net/v2/en/cards/sv02-172",
+      "sourceSha256": "aaf92cb83f76a83515b41189be695490d9cac68ee8293e08e25ebf167636bd19",
+      "providerSetId": "sv02",
+      "hasProviderImage": true
+    },
+    {
+      "id": "sv01-196",
+      "url": "https://api.tcgdex.net/v2/en/cards/sv01-196",
+      "sourceSha256": "5f495e965091f581795a87347e33ca3e267d26f83d0eae50cc2fb8241e35832a",
+      "providerSetId": "sv01",
+      "hasProviderImage": true
+    },
+    {
+      "id": "sv01-181",
+      "url": "https://api.tcgdex.net/v2/en/cards/sv01-181",
+      "sourceSha256": "b1d6459ae22d694b3569851ae30aa8f802a2278a11a650349189dfa4099d1ae4",
+      "providerSetId": "sv01",
+      "hasProviderImage": true
+    },
+    {
+      "id": "sv01-191",
+      "url": "https://api.tcgdex.net/v2/en/cards/sv01-191",
+      "sourceSha256": "ed149c924a52b4346e6be1ac9b4b835b74a818e7b4c6d3fa3730d3ffa69ecd2e",
+      "providerSetId": "sv01",
+      "hasProviderImage": true
+    },
+    {
+      "id": "sv02-188",
+      "url": "https://api.tcgdex.net/v2/en/cards/sv02-188",
+      "sourceSha256": "c8ddea007fd456774f2b5e6f9527e893acaccf0486e4047893140e0ca05fa403",
+      "providerSetId": "sv02",
+      "hasProviderImage": true
+    },
+    {
+      "id": "sv04-163",
+      "url": "https://api.tcgdex.net/v2/en/cards/sv04-163",
+      "sourceSha256": "3919acdf47b4a9f23eda129d86f0402186138292e3d206a166483086216cc80d",
+      "providerSetId": "sv04",
+      "hasProviderImage": true
+    },
+    {
+      "id": "sv04-160",
+      "url": "https://api.tcgdex.net/v2/en/cards/sv04-160",
+      "sourceSha256": "aa553736566950afd3756653931473528977005d8188fdb76fc0568ac010aefb",
+      "providerSetId": "sv04",
+      "hasProviderImage": true
+    },
+    {
+      "id": "sv05-144",
+      "url": "https://api.tcgdex.net/v2/en/cards/sv05-144",
+      "sourceSha256": "79be3acb3921f7ae5fc093d91144e1cfc5fcd4e9171053eaaa08c153c044d471",
+      "providerSetId": "sv05",
+      "hasProviderImage": true
+    },
+    {
+      "id": "sv05-157",
+      "url": "https://api.tcgdex.net/v2/en/cards/sv05-157",
+      "sourceSha256": "8c187cf3c129704bb0af6f4a207102c6c96c7afba537ca610014d81553506d17",
+      "providerSetId": "sv05",
+      "hasProviderImage": true
+    },
+    {
+      "id": "sv06-153",
+      "url": "https://api.tcgdex.net/v2/en/cards/sv06-153",
+      "sourceSha256": "50694c471ebff001c5a726fdcb16d2a09827ef60587902bdad4ae3ed65778748",
+      "providerSetId": "sv06",
+      "hasProviderImage": true
+    },
+    {
+      "id": "sv06-162",
+      "url": "https://api.tcgdex.net/v2/en/cards/sv06-162",
+      "sourceSha256": "40752521e2a6e8f1617e1717dc8671c94b6c8fc6493d8aa7d6694c0218b94b1c",
+      "providerSetId": "sv06",
+      "hasProviderImage": true
+    },
+    {
+      "id": "sv01-198",
+      "url": "https://api.tcgdex.net/v2/en/cards/sv01-198",
+      "sourceSha256": "ab7cd12fc34d65eddcadf516c9ea295179495ae9cf599fcde98358c6050309d1",
+      "providerSetId": "sv01",
+      "hasProviderImage": true
+    },
+    {
+      "id": "sv01-190",
+      "url": "https://api.tcgdex.net/v2/en/cards/sv01-190",
+      "sourceSha256": "d14d1192591fd966683db73cc10c682507a489021c67a44d20ea72d979156cbd",
+      "providerSetId": "sv01",
+      "hasProviderImage": true
+    },
+    {
+      "id": "sv01-189",
+      "url": "https://api.tcgdex.net/v2/en/cards/sv01-189",
+      "sourceSha256": "f1517e68214c324831803c2086be022f0fdf99f30cf6814b5ee6c84cde61a886",
+      "providerSetId": "sv01",
+      "hasProviderImage": true
+    },
+    {
+      "id": "sv01-193",
+      "url": "https://api.tcgdex.net/v2/en/cards/sv01-193",
+      "sourceSha256": "4e7cfa5b5e1050c0221ffa47fd138944b986bd31fc1bf3bb5036e7a960f38846",
+      "providerSetId": "sv01",
+      "hasProviderImage": true
+    },
+    {
+      "id": "sv01-194",
+      "url": "https://api.tcgdex.net/v2/en/cards/sv01-194",
+      "sourceSha256": "f5b7389b1fd58a588fbf35ac25ad0a5558f2d186fbae12698ee25c25700aa6ef",
+      "providerSetId": "sv01",
+      "hasProviderImage": true
+    },
+    {
+      "id": "sv01-195",
+      "url": "https://api.tcgdex.net/v2/en/cards/sv01-195",
+      "sourceSha256": "9b745232c4d84298b354a04ca1e4b3fab0e2f5f56ed0f659c684f4500633b102",
+      "providerSetId": "sv01",
+      "hasProviderImage": true
+    },
+    {
+      "id": "sve-004",
+      "url": "https://api.tcgdex.net/v2/en/cards/sve-004",
+      "sourceSha256": "fb935dfd15a7a6f981aafbfef1ecdafb51ad5003e29ab0ab754c0446981c7eac",
+      "providerSetId": "sve",
+      "hasProviderImage": false
+    },
+    {
+      "id": "sve-005",
+      "url": "https://api.tcgdex.net/v2/en/cards/sve-005",
+      "sourceSha256": "7e14f5c4e98a004370235cb6d1e18d334c968dca42bbff282c427eb02382a5a8",
+      "providerSetId": "sve",
+      "hasProviderImage": false
+    },
+    {
+      "id": "sve-002",
+      "url": "https://api.tcgdex.net/v2/en/cards/sve-002",
+      "sourceSha256": "48a657b4d4ef5abf343117a5d0146c5ff3b08afcb55cffd691602cca3c5f7ef2",
+      "providerSetId": "sve",
+      "hasProviderImage": false
+    },
+    {
+      "id": "sve-003",
+      "url": "https://api.tcgdex.net/v2/en/cards/sve-003",
+      "sourceSha256": "330195c06aaa5c0322a29ce3f28b27e6def831949b6c6884b2aaa95e9940ed51",
+      "providerSetId": "sve",
+      "hasProviderImage": false
+    },
+    {
+      "id": "sve-013",
+      "url": "https://api.tcgdex.net/v2/en/cards/sve-013",
+      "sourceSha256": "ab83093817a412646f1de64046f8167617fafed97d1dd523472d39e9c7a5dcf1",
+      "providerSetId": "sve",
+      "hasProviderImage": false
+    },
+    {
+      "id": "sv02-060",
+      "url": "https://api.tcgdex.net/v2/en/cards/sv02-060",
+      "sourceSha256": "024fbe2d7c26cd7b08f50c7f8aa9c96ccd2f4f6782a0fecf3e68e2680ce34837",
+      "providerSetId": "sv02",
+      "hasProviderImage": true
+    },
+    {
+      "id": "sv02-061",
+      "url": "https://api.tcgdex.net/v2/en/cards/sv02-061",
+      "sourceSha256": "72e7b0575b6f0592715489558075b9ed4d8bde17550029eec837bf02621d2c32",
+      "providerSetId": "sv02",
+      "hasProviderImage": true
+    },
+    {
+      "id": "sv02-057",
+      "url": "https://api.tcgdex.net/v2/en/cards/sv02-057",
+      "sourceSha256": "7d3d4cbbb4f9187a183e607b535689f084b4f56bd194b32b117bacf4938bd5fb",
+      "providerSetId": "sv02",
+      "hasProviderImage": true
+    },
+    {
+      "id": "sv02-059",
+      "url": "https://api.tcgdex.net/v2/en/cards/sv02-059",
+      "sourceSha256": "571bec897c4936e395bb221d6c8121f1d58d878af4941aa1fa0f58918011557e",
+      "providerSetId": "sv02",
+      "hasProviderImage": true
+    }
+  ],
+  "notes": [
+    "basic=true only Basic Pokemon; basicEnergy=true only provider Energy/Normal",
+    "equivKey set only for basic Energy type; no other equivalence inferred",
+    "ACE SPEC flags from provider rarity field",
+    "Professor Research printings use shared copyKey; ownership remains exact printing",
+    "Missing provider Energy images rendered by UI placeholder"
+  ],
+  "imageChecks": {
+    "method": "HEAD",
+    "checkedAt": "2026-10-26",
+    "all29ImageUrlsReturned200": true
+  }
+}
