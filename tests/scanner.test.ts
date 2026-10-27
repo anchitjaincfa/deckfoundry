@@ -29,4 +29,23 @@ describe('image header bounds before decoding',()=>{
   expect(imageDimensions(bytes)).toEqual({width:800,height:1100});
   bytes[26]=15;bytes[29]=15;expect(()=>imageDimensions(bytes)).toThrow('20 megapixels');
  });
+ it('applies JPEG EXIF orientation before determining decode resize axes',()=>{
+  const exif=new Uint8Array(32);exif.set([69,120,105,102,0,0],0);
+  const metadata=new DataView(exif.buffer);exif.set([73,73],6);metadata.setUint16(8,42,true);metadata.setUint32(10,8,true);
+  metadata.setUint16(14,1,true);metadata.setUint16(16,0x0112,true);metadata.setUint16(18,3,true);metadata.setUint32(20,1,true);metadata.setUint16(24,6,true);
+  const bytes=new Uint8Array([255,216,255,225,0,34,...exif,255,194,0,11,8,4,76,3,32,1,1,17,0,255,217]);
+  expect(imageDimensions(bytes)).toEqual({width:1100,height:800});
+ });
+ it('reads WebP VP8 frame masks and VP8L packed dimensions',()=>{
+  const vp8=new Uint8Array(30);const view=new DataView(vp8.buffer);vp8.set([82,73,70,70],0);view.setUint32(4,22,true);vp8.set([87,69,66,80,86,80,56,32],8);view.setUint32(16,10,true);vp8.set([157,1,42],23);view.setUint16(26,800|0x4000,true);view.setUint16(28,1100|0x8000,true);
+  expect(imageDimensions(vp8)).toEqual({width:800,height:1100});
+  const lossless=vp8.slice();lossless.set([86,80,56,76],12);new DataView(lossless.buffer).setUint32(16,5,true);lossless[20]=47;new DataView(lossless.buffer).setUint32(21,(799|(1099<<14))>>>0,true);
+  expect(imageDimensions(lossless)).toEqual({width:800,height:1100});
+ });
+ it('ignores embedded JPEG thumbnail bytes and rejects truncated segments',()=>{
+  const bytes=new Uint8Array([255,216,255,225,0,8,255,192,0,0,0,0,255,255,194,0,11,8,4,76,3,32,1,1,17,0,255,217]);
+  expect(imageDimensions(bytes)).toEqual({width:800,height:1100});
+  expect(()=>imageDimensions(new Uint8Array([255,216,255,225,255,255,0,0]))).toThrow('unsupported');
+ });
+
 });

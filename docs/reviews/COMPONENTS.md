@@ -36,3 +36,6 @@ Claude confirmed abort racing/late termination, generation guards, URL revocatio
 - Merchant effect already depends on dirty (confirmed in source), so save-resolution revision synchronization is correct.
 - Prevent accept/release while a draft is dirty; disable stale-discard and key-rotation controls while busy; label draft exports; invalidate CSV preview after table edits.
 All adopted. Native close handler also ignores cleanup-close events if StrictMode already reopened the dialog.
+
+## Review 3
+Claude traced PNG/JPEG/WebP dimensions and original fixtures byte-by-byte and confirmed the offset math and20MP limit. It identified EXIF-oriented resize axes as a remaining medium bug. Fixed: bounded TIFF IFD0 orientation parser for JPEG APP1, PNG eXIf and WebP EXIF; dimensions swap for orientations5–8 before decode sizing. Added orientation6 progressive-JPEG fixture, VP8/VP8L cases, fill bytes, embedded-thumbnail skipping and truncated-segment rejection. No additional blocking issue reported. Root cloud test suite is the execution gate.
