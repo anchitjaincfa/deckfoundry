@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import {starterDecks} from '../../src/lib/seed';
+import {starterDecks,cards} from '../../src/lib/seed';
 import {exportDeck} from '../../src/lib/domain';
 test('workbench, collection and confirmed manual identification',async({page})=>{
  await page.goto('/');
@@ -8,7 +8,7 @@ test('workbench, collection and confirmed manual identification',async({page})=>
  await expect(page.getByRole('progressbar',{name:'Deck completion'})).toHaveAttribute('aria-valuenow','70');
  await page.getByRole('button',{name:'＋ Import decklist',exact:true}).click();
  await page.getByLabel('Deck name',{exact:true}).fill('Cloud import deck');
- await page.getByLabel('Decklist',{exact:true}).fill(exportDeck(starterDecks[0].lines,(await import('../../src/lib/seed')).cards));
+ await page.getByLabel('Decklist',{exact:true}).fill(exportDeck(starterDecks[0].lines,cards));
  await page.getByRole('button',{name:'Check decklist',exact:true}).click();
  await page.getByRole('button',{name:'Save deck draft →',exact:true}).click();
  await expect(page.locator('#active-deck option:checked')).toHaveText('Cloud import deck');
@@ -35,6 +35,7 @@ test('cloud pull request acceptance, release and stock-safe workflow',async({pag
  await page.getByLabel('Pickup handle (optional, no email or phone)').fill('Cloud QA');
  await page.getByRole('button',{name:'Confirm pull request →',exact:true}).click();
  await expect(page.locator('.pickup-code')).toHaveCount(1);
+ const pickupCode=(await page.locator('.pickup-code').textContent())!.trim();
  await expect(page.locator('.status-requested')).toHaveCount(1);
  const nav=page.getByRole('navigation',{name:'Main navigation'});
  await nav.getByRole('button',{name:/Shop console/}).click();
@@ -42,10 +43,10 @@ test('cloud pull request acceptance, release and stock-safe workflow',async({pag
  await page.getByRole('button',{name:'Accept hold',exact:true}).click();
  await expect(page.getByRole('button',{name:'Release stock',exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Release stock',exact:true}).click();
- await page.getByLabel('Status',{exact:true}).selectOption('all');
- await expect(page.getByText('released',{exact:true}).first()).toBeVisible();
+ await page.locator('.mc-request-section select').selectOption('all');
+ await expect(page.locator('.mc-request').filter({hasText:'Pickup '+pickupCode}).locator('.mc-status')).toHaveText('released');
  await nav.getByRole('button',{name:/My requests/}).click();
- await expect(page.locator('.status-released')).toHaveCount(1);
+ await expect(page.locator('.request-card').filter({hasText:pickupCode}).locator('.status-released')).toHaveCount(1);
  await page.getByRole('button',{name:'Save workspace',exact:true}).click();
  await expect(page.getByRole('status').filter({hasText:/Workspace saved/})).toBeVisible();
  await page.screenshot({path:test.info().outputPath('request-lifecycle.png'),fullPage:true});
@@ -53,6 +54,7 @@ test('cloud pull request acceptance, release and stock-safe workflow',async({pag
 test('experimental OCR performs real local inference and never auto-adds',async({page})=>{
  test.setTimeout(180000);
  await page.goto('/');
+ const completionBefore=await page.locator('.progress-track').getAttribute('aria-valuenow');
  await page.getByRole('button',{name:'Scan a card ↗',exact:true}).click();
  const buffer=await page.evaluate(()=>{
   const canvas=document.createElement('canvas');canvas.width=1200;canvas.height=1600;
@@ -64,6 +66,7 @@ test('experimental OCR performs real local inference and never auto-adds',async(
  await page.locator('#sc-photo').setInputFiles({name:'synthetic-card.png',mimeType:'image/png',buffer:Buffer.from(buffer,'base64')});
  await page.getByRole('button',{name:'Read this photo',exact:true}).click();
  await expect(page.locator('#sc-search')).not.toHaveValue('',{timeout:120000});
+ await expect(page.locator('.progress-track')).toHaveAttribute('aria-valuenow',completionBefore!);
  await expect(page.getByRole('dialog')).toBeVisible();
  await page.screenshot({path:test.info().outputPath('experimental-ocr.png'),fullPage:true});
 });
