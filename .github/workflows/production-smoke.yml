@@ -14,7 +14,6 @@ jobs:
     timeout-minutes: 30
     env:
       BASE_URL: ${{ inputs.base_url }}
-      APP_DATABASE_URL: ${{ secrets.RUNTIME_DATABASE_URL }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -23,7 +22,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx tsx scripts/check-runtime-role.ts
-      - run: node -e "const u=new URL(process.env.BASE_URL);if(u.protocol!=='https:')throw Error('HTTPS required');const r=await fetch(new URL('/api/index?action=health',u));const d=await r.json();if(!r.ok||!d.ok||!d.database||!d.runtimeRestricted)throw Error('Production health or least privilege failed');console.log('Production health and runtime restriction verified')"
+        env:
+          APP_DATABASE_URL: ${{ secrets.RUNTIME_DATABASE_URL }}
+      - run: node --input-type=module -e "const u=new URL(process.env.BASE_URL);if(u.protocol!=='https:')throw Error('HTTPS required');const r=await fetch(new URL('/api/index?action=health',u));const text=await r.text();let d;try{d=JSON.parse(text)}catch{throw Error('Production returned non-JSON health response: '+r.status)}if(!r.ok||!d.ok||!d.database||!d.runtimeRestricted)throw Error('Production health or least privilege failed');console.log('Production health and runtime restriction verified')"
       - run: npx playwright install --with-deps chromium webkit
       - run: npm run test:e2e
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
