@@ -9,9 +9,40 @@ import './components.css';
 export function imageDimensions(bytes:Uint8Array):{width:number;height:number}{
  const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
  const word=(at:number)=>String.fromCharCode(...bytes.subarray(at,at+4));
- let width=0,height=0;
- if(bytes.length>=24&&view.getUint32(0)===0x89504e47&&word(12)==='IHDR'){width=view.getUint32(16);height=view.getUint32(20)}
- else if(bytes.length>=4&&bytes[0]===255&&bytes[1]===216){
+ function readOrientation(start:number,length:number){
+  const end=Math.min(bytes.length,start+length);
+  let base=start;
+  if(word(base)==='Exif'&&bytes[base+4]===0&&bytes[base+5]===0)base+=6;
+  try{
+   if(base+8>end)return 1;
+   const little=bytes[base]===73&&bytes[base+1]===73;
+   if(!little&&!(bytes[base]===77&&bytes[base+1]===77))return 1;
+   if(view.getUint16(base+2,little)!==42)return 1;
+   const ifd=base+view.getUint32(base+4,little);
+   if(ifd<base+8||ifd+2>end)return 1;
+   const count=Math.min(view.getUint16(ifd,little),256);
+   for(let index=0;index<count;index++){
+    const entry=ifd+2+index*12;
+    if(entry+12>end)return 1;
+    if(view.getUint16(entry,little)===0x0112&&view.getUint16(entry+2,little)===3&&view.getUint32(entry+4,little)===1){
+     const orientation=view.getUint16(entry+8,little);
+     return orientation>=1&&orientation<=8?orientation:1;
+    }
+   }
+  }catch{}
+  return 1;
+ }
+ let width=0,height=0,orientation=1;
+ if(bytes.length>=24&&view.getUint32(0)===0x89504e47&&word(12)==='IHDR'){
+  width=view.getUint32(16);height=view.getUint32(20);
+  let at=8;
+  while(at+12<=bytes.length){
+   const length=view.getUint32(at),data=at+8;
+   if(data+length+4>bytes.length)break;
+   if(word(at+4)==='eXIf')orientation=readOrientation(data,length);
+   at=data+length+4;
+  }
+ }else if(bytes.length>=4&&bytes[0]===255&&bytes[1]===216){
   let at=2;
   while(at+3<bytes.length){
    if(bytes[at++]!==255)continue;
@@ -22,7 +53,8 @@ export function imageDimensions(bytes:Uint8Array):{width:number;height:number}{
    if(at+2>bytes.length)break;
    const length=view.getUint16(at);
    if(length<2||at+length>bytes.length)break;
-   if([192,193,194,195,197,198,199,201,202,203,205,206,207].includes(marker)&&length>=7){height=view.getUint16(at+3);width=view.getUint16(at+5);break}
+   if(marker===225)orientation=readOrientation(at+2,length-2);
+   if(!width&&[192,193,194,195,197,198,199,201,202,203,205,206,207].includes(marker)&&length>=7){height=view.getUint16(at+3);width=view.getUint16(at+5)}
    at+=length;
   }
  }else if(bytes.length>=30&&word(0)==='RIFF'&&word(8)==='WEBP'){
@@ -30,6 +62,7 @@ export function imageDimensions(bytes:Uint8Array):{width:number;height:number}{
   while(at+8<=bytes.length){
    const kind=word(at),size=view.getUint32(at+4,true),data=at+8;
    if(data+size>bytes.length)break;
+   if(kind==='EXIF')orientation=readOrientation(data,size);
    if(kind==='VP8X'&&size>=10){width=Math.max(width,1+bytes[data+4]+(bytes[data+5]<<8)+(bytes[data+6]<<16));height=Math.max(height,1+bytes[data+7]+(bytes[data+8]<<8)+(bytes[data+9]<<16))}
    if(kind==='VP8 '&&size>=10&&bytes[data+3]===157&&bytes[data+4]===1&&bytes[data+5]===42){width=Math.max(width,view.getUint16(data+6,true)&16383);height=Math.max(height,view.getUint16(data+8,true)&16383)}
    if(kind==='VP8L'&&size>=5&&bytes[data]===47){const bits=view.getUint32(data+1,true);width=Math.max(width,1+(bits&16383));height=Math.max(height,1+((bits>>>14)&16383))}
@@ -38,7 +71,7 @@ export function imageDimensions(bytes:Uint8Array):{width:number;height:number}{
  }
  if(!width||!height)throw new Error('This photo has an unsupported or damaged image header.');
  if(width*height>20_000_000)throw new Error('Choose a photo below 20 megapixels.');
- return {width,height};
+ return orientation>=5?{width:height,height:width}:{width,height};
 }
 
 interface ScannerProps {onConfirm:(cardId:string,quantity:number)=>void;onClose:()=>void}
