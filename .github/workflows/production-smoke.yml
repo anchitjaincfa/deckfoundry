@@ -24,7 +24,7 @@ jobs:
       - run: npx tsx scripts/check-runtime-role.ts
         env:
           APP_DATABASE_URL: ${{ secrets.RUNTIME_DATABASE_URL }}
-      - run: node --input-type=module -e "const u=new URL(process.env.BASE_URL);if(u.protocol!=='https:')throw Error('HTTPS required');const r=await fetch(new URL('/api/index?action=health',u));const text=await r.text();let d;try{d=JSON.parse(text)}catch{throw Error('Production returned non-JSON health response: '+r.status)}if(!r.ok||!d.ok||!d.database||!d.runtimeRestricted)throw Error('Production health or least privilege failed');console.log('Production health and runtime restriction verified')"
+      - run: node scripts/check-health.mjs
       - run: npx playwright install --with-deps chromium webkit
       - run: npm run test:e2e
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
