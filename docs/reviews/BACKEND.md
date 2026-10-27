@@ -99,3 +99,66 @@ Tests now16 real-PostgreSQL/router cases, including valid real-shop mapped Shopi
 
 ## Review outcome
 Initial concrete findings addressed. Focused follow-up review requested on amended code. Production readiness still requires cloud typecheck/test/build and runtime DML-only privilege proof.
+
+
+## Claude focused follow-up
+**Verdict: not ready yet, because of one locking blocker (if the schema has the FKs I expect). The fix is about two lines. One smaller commit-path bug should be fixed alongside it. Everything else you listed checks out.**
+
+I reviewed only the code shown. I couldn't see the migration, so blocker 1 depends on one schema fact.
+
+## Blocker 1: `FOR UPDATE` deadlocks against FK checks
+
+This applies if `df_quotes`/`df_requests` have FKs to `df_shops`/`df_players`. `purge()` deleting parents implies cascading FKs exist.
+
+An FK insert takes `FOR KEY SHARE` on the parent row, and `FOR UPDATE` conflicts with that. Combined with the single `global-quotes` rate row, which every quote locks until commit, this produces a real cycle:
+
+| | Tx A: `request.create`, stale-quote path | Tx B: `quote.create`, same shop |
+|---|---|---|
+| 1 | | `rate('global-quotes')`, holds the row lock |
+| 2 | `getShop(..., true)`, `FOR UPDATE` on shop | |
+| 3 | `newQuote` → `rate('global-quotes')`, **waits on B** | |
+| 4 | | `INSERT df_quotes` FK → `KEY SHARE` on shop, **waits on A** |
+
+Postgres aborts one transaction with 40P01, and your router turns that into a 503.
+
+There is a second cycle on the player row. `quote.create` holds the player `FOR UPDATE` and then waits on `quote:<pid>`. A concurrent stale `request.create` for the same player holds `quote:<pid>` and then waits for `KEY SHARE` on the player, which its `df_quotes` insert needs.
+
+Even without a deadlock, any `request.transition` holding a shop `FOR UPDATE` stalls one `quote.create` while that transaction still holds `global-quotes`. That queues every quote in the system behind it.
+
+**Fix:** use `FOR NO KEY UPDATE` in both `auth()` and `getShop()`.
+- It still serializes writers exactly as you need.
+- It doesn't conflict with `KEY SHARE`.
+- Your `UPDATE df_shops/df_players` statements already take that lock mode, since they don't touch key columns. The exception is `token_hash` in rotate, which is harmless here.
+
+If the migration has no FKs, this item drops. In that case, add the FKs, because `purge()` otherwise leaves orphaned requests.
+
+## Should fix: a failed persist-COMMIT returns a phantom quote
+
+In `transaction()`, on the `persist` path, the `COMMIT` can fail (timeout, serialization, dropped connection). When it does, `releaseError` is set but the original `stale_quote` HttpError is still rethrown. The client then gets a 409 carrying a `quoteId` that was never committed, and its next `request.create` returns 404 "Quote not found".
+
+Fix: in the cleanup `catch`, when `persist` was true, throw the cleanup error (which becomes a 503) instead of `e`:
+
+```ts
+}catch(cleanup){releaseError=cleanup instanceof Error?cleanup:new Error('Transaction cleanup failed');if(e&&typeof e==='object'&&'persist'in e&&e.persist===true)throw releaseError}
+```
+
+## Verified, no issues
+
+- **Idempotency:** quote row lock plus shop lock serialize same-key retries. The replay check runs before the expiry and `used` checks. The `bodyHash` mismatch correctly returns 422.
+- **SKU remap:** `shop.save` blocks remaps and deletes under accepted requests. Accept-time line checks catch remaps that happen while a request is still `requested`. Under READ COMMITTED, the `shop.save`/`transition` race resolves correctly either way, because the second transaction re-reads the locked row and hits the revision check.
+- **Stale-quote quota:** the refresh goes through `newQuote` rate limits, and a 429 there rolls back cleanly.
+- **Transitions:** effects are keyed on explicit `(from,to)` pairs. Request-row `FOR UPDATE` serializes cancel/accept races.
+- **Pool:** clients that fail cleanup are destroyed via `release(err)`. `statement_timeout` is set.
+- **Router:** method/content-type gating, the 200 KB cap on both body paths, constant-time comparison of `CRON_SECRET`, and on-Vercel-only use of `x-real-ip` all look correct.
+
+## Before running cloud tests
+
+1. Check the migration for FKs. If they exist, switch to `FOR NO KEY UPDATE`.
+2. Apply the persist-commit fix.
+3. Add one realPostgres case that runs a concurrent `quote.create` and stale `request.create` against the same shop. Assert there's no 40P01, so this can't regress.
+
+After those changes, the backend is ready for cloud tests.
+
+
+
+Follow-up dispositions: migration has cascading player/shop foreign keys. auth/getShop writer locks changed to FOR NO KEY UPDATE, preserving serialized writers while allowing FK KEY SHARE; quote/request row locks remain FOR UPDATE. Added seventeenth PostgreSQL regression racing fresh quote vs stale request refresh. The persist-COMMIT failure fix was independently made before this response and is retained: failed commit propagates connection error503 and destroys the client rather than returning a phantom quote409. Reviewer says backend ready for cloud tests after these mechanical fixes. No passing cloud test claim yet.

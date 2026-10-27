@@ -49,7 +49,7 @@ export class Service {
   if(!token.startsWith(prefix))fail(403,'forbidden','A '+role+' access key is required');
   if(!/^df[pm]_[A-Za-z0-9_-]{43}$/.test(token))fail(404,'not_found','Workspace not found');
   const table=role==='player'?'df_players':'df_shops';
-  const result=await c.query('SELECT * FROM '+table+' WHERE token_hash=$1 AND expires_at>now()'+(lock?' FOR UPDATE':''),[hash(token)]);
+  const result=await c.query('SELECT * FROM '+table+' WHERE token_hash=$1 AND expires_at>now()'+(lock?' FOR NO KEY UPDATE':''),[hash(token)]);
   const row=result.rows[0];
   if(!row || (resourceId && row.id!==resourceId))fail(404,'not_found','Workspace not found');
   return row;
@@ -74,7 +74,7 @@ export class Service {
  }
  private async getShop(c:PoolClient,shopId:string,lock=false):Promise<Shop>{
   if(shopId==='demo')return {...demoShop};
-  const r=await c.query('SELECT * FROM df_shops WHERE id=$1 AND expires_at>now()'+(lock?' FOR UPDATE':''),[shopId]);
+  const r=await c.query('SELECT * FROM df_shops WHERE id=$1 AND expires_at>now()'+(lock?' FOR NO KEY UPDATE':''),[shopId]);
   if(!r.rows[0])fail(404,'not_found','Shop not found');
   return shopView(r.rows[0]);
  }
