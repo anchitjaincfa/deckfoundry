@@ -1,1 +1,1 @@
-export {default} from '../server/router';
+export {default} from '../server/router.js';

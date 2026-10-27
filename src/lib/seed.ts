@@ -1,4 +1,4 @@
-import type {Card,Deck,Collection,InventoryItem,Shop} from './types';
+import type {Card,Deck,Collection,InventoryItem,Shop} from './types.js';
 /** Curated TCGdex snapshot; see data/provenance.json. Prices and stock are fictional. */
 export const snapshotDate='2026-10-26';
 export const cards:Card[]=[

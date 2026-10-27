@@ -1,4 +1,4 @@
-import type {ApiErrorBody} from '../src/lib/types';
+import type {ApiErrorBody} from '../src/lib/types.js';
 export class HttpError extends Error {
  public status:number;
  public code:ApiErrorBody['error']['code'];
