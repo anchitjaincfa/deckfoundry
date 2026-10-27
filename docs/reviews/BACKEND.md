@@ -195,3 +195,41 @@ Cleanup review (actual Claude):
 
 
 Disposition: expired-player requested rows are first atomically cancelled, serializing their row lock with merchant accept. If accept wins, the cancellation rechecks status and skips it; the next SQL statement sees accepted and retains a redacted/revoked player tombstone. Accept also checks active player with FK-compatible FOR KEY SHARE. Accepted obligations remain releasable by live merchant; expired credentials cannot recover holdings. After fulfil/release the next cleanup deletes tombstone. Expired shops deleted first; quote purge uses NOT EXISTS. df_requests quote_id/shop_id are NOT NULL and shop/player FKs cascade. Tests now20 cases, including unchanged JSONB quote, expired pending rejection, accepted-holder expiry/redaction/release. Delayed retention of pickup handle/code is necessary until merchant fulfil/release; no email or phone collected.
+
+
+## Final focused Claude signoff
+**Verdict: no concrete blocker.** Two conditions you should confirm hold, plus one non-blocking risk.
+
+**1) Fingerprint: sound.**
+- JSONB reorders object keys, never array elements. Projecting fixed-position tuples removes key-order sensitivity, so the sorts are harmless redundancy.
+- `variantId ?? null` and `JSON.stringify` mapping `undefined` to `null` inside arrays both normalise missing fields consistently.
+- Both sides compute the fingerprint in the same process, so `localeCompare` is deterministic.
+- Tied `cardId`s in `shortfalls` fall back to stable input order, which JSONB preserves.
+
+**2) Purge vs accept: sound, given two conditions.**
+
+*Condition A:* accept must read `row.status` from a `SELECT … FOR UPDATE` on the request, inside the same transaction as the deduction. With that in place:
+- **Accept locks first:** purge's `UPDATE` waits, EvalPlanQual rechecks `status='requested'` and skips the row. The redaction and `DELETE` statements then take fresh snapshots and see `accepted`.
+- **Purge locks first:** accept waits on purge's commit, re-reads `cancelled`, and the transition fails.
+
+So purge can never reach `DELETE df_players` while an uncommitted accept for that player is in flight.
+
+*Condition B:* `fail()` must throw, so the transaction rolls back before any deduction. The `FOR KEY SHARE` lock does not conflict with the redaction `UPDATE`, which takes `FOR NO KEY UPDATE`. It does conflict with `DELETE`, which is the backstop you want.
+
+Other checks that pass:
+- **Statement order:** cascaded request deletes run before the quote `DELETE`, so orphaned quotes are reclaimed in the same pass.
+- **Tombstones:** they release on the first purge after `fulfilled` or `released`. `expired:<id>` can't collide with a hex hash, assuming auth also rejects on `expires_at`.
+
+**Non-blocking risk: deadlock.**
+- Purge locks in the order shops → requests → players.
+- If accept locks request → shop (`FOR UPDATE`), an expired-shop plus expired-player overlap can produce a 40P01 deadlock.
+- The result is an abort, not corruption.
+- Fix options: lock in the same order in accept (shop before request), or retry on 40P01 in both paths. A pending-shop-expiry accept test would cover it.
+
+**Minor:** `deleted` omits redacted tombstones. That's fine unless you report it as "rows touched."
+
+Ship once the cloud run is green.
+
+
+
+Confirmed conditions: request.transition reads the request with SELECT FOR UPDATE; fail() throws HttpError; transaction rolls back; accepted player rows remain with expired/revoked credentials; request state machine permits merchant release/fulfil. Fingerprints are fixed-position scalar tuples. Rare cleanup deadlocks are transaction-abort availability failures, not stock corruption. Release gated on a green cloud run.
