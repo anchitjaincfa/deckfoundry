@@ -1,6 +1,21 @@
 name: Cloud verification
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'server/**'
+      - 'api/**'
+      - 'migrations/**'
+      - 'scripts/**'
+      - 'tests/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '*config*'
+      - 'vercel.json'
+      - '.github/workflows/ci.yml'
+  pull_request:
 permissions:
   contents: read
 concurrency:
