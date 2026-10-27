@@ -11,7 +11,7 @@
     "dev:full": "node scripts/dev.mjs",
     "build": "node scripts/copy-ocr.mjs && vite build",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --exclude tests/server.test.ts",
+    "test": "vitest run --exclude tests/server.test.ts --exclude 'tests/e2e/**'",
     "test:db": "vitest run tests/server.test.ts",
     "test:e2e": "playwright test",
     "migrate": "tsx scripts/migrate.ts"

@@ -9,9 +9,9 @@ export const DiagnosticSchema=z.object({code:z.string(),message:z.string(),line:
 export type Diagnostic=z.infer<typeof DiagnosticSchema>;
 export const DeckSchema=z.object({id:z.string().min(1).max(80),name:z.string().min(1).max(80),description:z.string().max(500),lines:z.array(DeckLineSchema).max(60),tags:z.array(z.string().max(40)).max(8),color:z.string().regex(/^#[0-9a-fA-F]{6}$/),unresolved:z.array(DiagnosticSchema).max(120).default([])});
 export type Deck=z.infer<typeof DeckSchema>;
-export const CollectionSchema=z.record(z.string().max(80),z.number().int().min(0).max(999));
+export const CollectionSchema=z.record(z.string().regex(/^[-a-zA-Z0-9.]{1,80}$/),z.number().int().min(0).max(999)).refine(c=>Object.keys(c).length<=5000,{message:'Collection is too large'});
 export type Collection=z.infer<typeof CollectionSchema>;
-export const InventoryItemSchema=z.object({sku:z.string().min(1).max(80),cardId:z.string().max(80),quantity:z.number().int().min(0).max(9999),priceCents:z.number().int().min(0).max(1000000),condition:ConditionSchema,language:z.literal('EN'),variantId:z.string().regex(/^[1-9][0-9]{0,19}$/).optional()});
+export const InventoryItemSchema=z.object({sku:z.string().min(1).max(80),cardId:z.string().min(1).max(80),quantity:z.number().int().min(0).max(9999),priceCents:z.number().int().min(0).max(1000000),condition:ConditionSchema,language:z.literal('EN'),variantId:z.string().regex(/^[1-9][0-9]{0,18}$/).optional()});
 export type InventoryItem=z.infer<typeof InventoryItemSchema>;
 export const ShopSchema=z.object({id:z.string(),name:z.string().min(1).max(80),accent:z.string().regex(/^#[0-9a-fA-F]{6}$/),domain:z.string().regex(/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/).nullable(),checkoutMode:z.enum(['pull','shopify']),sandbox:z.boolean(),inventory:z.array(InventoryItemSchema).max(2000),revision:z.number().int().min(1),updatedAt:z.string(),expiresAt:z.string()});
 export type Shop=z.infer<typeof ShopSchema>;
@@ -38,4 +38,4 @@ export const ERROR_CODES=['stale_revision','stale_quote','quota','not_found','fo
 export interface ApiErrorBody {error:{code:typeof ERROR_CODES[number];message:string;details?:unknown}}
 export interface LineDiff {cardId:string;before:{quantity:number;totalCents:number};after:{quantity:number;totalCents:number}}
 export type StaleQuoteBody=ApiErrorBody & QuoteEnvelope & {diff:LineDiff[]};
-export const ShopSaveSchema=z.object({id:z.string(),revision:z.number().int().min(1),name:z.string().min(1).max(80),accent:z.string().regex(/^#[0-9a-fA-F]{6}$/),domain:z.string().regex(/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/).nullable(),checkoutMode:z.enum(['pull','shopify']),inventory:z.array(InventoryItemSchema).max(2000)}).strict().refine(s=>new Set(s.inventory.map(i=>i.sku)).size===s.inventory.length,{message:'Duplicate SKU'});
+export const ShopSaveSchema=z.object({id:z.string(),revision:z.number().int().min(1),name:z.string().min(1).max(80),accent:z.string().regex(/^#[0-9a-fA-F]{6}$/),domain:z.string().regex(/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/).nullable(),checkoutMode:z.enum(['pull','shopify']),inventory:z.array(InventoryItemSchema).max(2000)}).strict().refine(s=>new Set(s.inventory.map(i=>i.sku)).size===s.inventory.length,{message:'Duplicate SKU',path:['inventory']}).refine(s=>s.checkoutMode!=='shopify'||!!s.domain&&s.inventory.every(i=>i.quantity===0||!!i.variantId),{message:'Shopify requires a domain and variant mapping for every in-stock SKU'});

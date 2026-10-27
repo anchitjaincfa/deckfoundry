@@ -21,8 +21,10 @@ Quote.shortfalls per card; sum available+stockShort+budgetShort=wants total, per
 Use pg Pool({max:1}), interactive same-client transactions against Neon pooled URL and CI Postgres. Runtime APP_DATABASE_URL DML only, owner vars removed before deploy, migrator only GitHub secret. Smoke verifies CREATE TABLE denied.
 Shop save runtime verifies Shopify only !sandbox && domain and mapping all offered lines; domain always labelled unverified. Unique SKU/refine and catalogue whitelist enforced service. No source of truth schema duplicated; service extends shared schemas as needed. Player collection schema capped at catalogue size, all ids whitelist. Release request's old SKU metadata available from Quote; forbid deleting accepted SKU.
 
+PRICING TIE AMENDMENT after actual domain implementation review: priceCents → exact-printing-first → SKU → requestedCardId. Cheapest-unit primary unchanged; conservation fixture added. No optimality claim.
 
-## Domain signatures
+
+## Signatures
 src/lib/seed.ts exports cards:Card[], starterDecks:Deck[], starterCollection:Collection (42 cards matching first60-card deck), starterInventory:InventoryItem[], demoShop:Shop id='demo', snapshotDate:string.
 src/lib/domain.ts exports:
 validateDeck(lines:DeckLine[],catalog:Card[]):Diagnostic[]
@@ -36,10 +38,10 @@ parseStrip(text:string):Strip
 rankCandidates(strip:Strip,catalog:Card[]):Array<{card:Card;score:number}> (max5)
 formatMoney(cents:number):string
 shopifyCartUrl(shop:Shop,quote:Quote):string|null
-pricing strategy: greedily allocate cheapest eligible stock units sorted priceCents then SKU then requestedCardId, globally across wants, integer cents, <=budget. Label Cheapest singles first (not optimum deck). Stock decremented in temporary map. unavailableCount stock-only missing; budgetExcludedCount remaining stock affordable shortage, sums available+unavailable+budgetExcluded=requested.
+pricing strategy: greedily allocate cheapest eligible stock units sorted priceCents then exact-printing-first then SKU then requestedCardId, globally across wants, integer cents, <=budget. Label Cheapest singles first (not optimum deck). Stock decremented in temporary map. unavailableCount stock-only missing; budgetExcludedCount remaining stock affordable shortage, sums available+unavailable+budgetExcluded=requested.
 UI root helper src/lib/client.ts exports api<T>(action:string,body?:unknown,access?:Access,query?:Record<string,string>):Promise<T>; ApiError has status,data. client storage root handles sessions.
 
-## Runtime schemas / TypeScript types
+## Schemas
 ```ts
 import { z } from 'zod';
 export const ConditionSchema=z.enum(['NM','LP','MP']);
@@ -52,9 +54,9 @@ export const DiagnosticSchema=z.object({code:z.string(),message:z.string(),line:
 export type Diagnostic=z.infer<typeof DiagnosticSchema>;
 export const DeckSchema=z.object({id:z.string().min(1).max(80),name:z.string().min(1).max(80),description:z.string().max(500),lines:z.array(DeckLineSchema).max(60),tags:z.array(z.string().max(40)).max(8),color:z.string().regex(/^#[0-9a-fA-F]{6}$/),unresolved:z.array(DiagnosticSchema).max(120).default([])});
 export type Deck=z.infer<typeof DeckSchema>;
-export const CollectionSchema=z.record(z.string().max(80),z.number().int().min(0).max(999));
+export const CollectionSchema=z.record(z.string().regex(/^[-a-zA-Z0-9.]{1,80}$/),z.number().int().min(0).max(999)).refine(c=>Object.keys(c).length<=5000,{message:'Collection is too large'});
 export type Collection=z.infer<typeof CollectionSchema>;
-export const InventoryItemSchema=z.object({sku:z.string().min(1).max(80),cardId:z.string().max(80),quantity:z.number().int().min(0).max(9999),priceCents:z.number().int().min(0).max(1000000),condition:ConditionSchema,language:z.literal('EN'),variantId:z.string().regex(/^[1-9][0-9]{0,19}$/).optional()});
+export const InventoryItemSchema=z.object({sku:z.string().min(1).max(80),cardId:z.string().min(1).max(80),quantity:z.number().int().min(0).max(9999),priceCents:z.number().int().min(0).max(1000000),condition:ConditionSchema,language:z.literal('EN'),variantId:z.string().regex(/^[1-9][0-9]{0,18}$/).optional()});
 export type InventoryItem=z.infer<typeof InventoryItemSchema>;
 export const ShopSchema=z.object({id:z.string(),name:z.string().min(1).max(80),accent:z.string().regex(/^#[0-9a-fA-F]{6}$/),domain:z.string().regex(/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/).nullable(),checkoutMode:z.enum(['pull','shopify']),sandbox:z.boolean(),inventory:z.array(InventoryItemSchema).max(2000),revision:z.number().int().min(1),updatedAt:z.string(),expiresAt:z.string()});
 export type Shop=z.infer<typeof ShopSchema>;
@@ -81,6 +83,6 @@ export const ERROR_CODES=['stale_revision','stale_quote','quota','not_found','fo
 export interface ApiErrorBody {error:{code:typeof ERROR_CODES[number];message:string;details?:unknown}}
 export interface LineDiff {cardId:string;before:{quantity:number;totalCents:number};after:{quantity:number;totalCents:number}}
 export type StaleQuoteBody=ApiErrorBody & QuoteEnvelope & {diff:LineDiff[]};
-export const ShopSaveSchema=z.object({id:z.string(),revision:z.number().int().min(1),name:z.string().min(1).max(80),accent:z.string().regex(/^#[0-9a-fA-F]{6}$/),domain:z.string().regex(/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/).nullable(),checkoutMode:z.enum(['pull','shopify']),inventory:z.array(InventoryItemSchema).max(2000)}).strict().refine(s=>new Set(s.inventory.map(i=>i.sku)).size===s.inventory.length,{message:'Duplicate SKU'});
+export const ShopSaveSchema=z.object({id:z.string(),revision:z.number().int().min(1),name:z.string().min(1).max(80),accent:z.string().regex(/^#[0-9a-fA-F]{6}$/),domain:z.string().regex(/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/).nullable(),checkoutMode:z.enum(['pull','shopify']),inventory:z.array(InventoryItemSchema).max(2000)}).strict().refine(s=>new Set(s.inventory.map(i=>i.sku)).size===s.inventory.length,{message:'Duplicate SKU',path:['inventory']}).refine(s=>s.checkoutMode!=='shopify'||!!s.domain&&s.inventory.every(i=>i.quantity===0||!!i.variantId),{message:'Shopify requires a domain and variant mapping for every in-stock SKU'});
 
 ```

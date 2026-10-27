@@ -1,0 +1,5 @@
+# Foundation Claude review
+Real Claude Code review completed after planning, tool-disabled and no session persistence.
+Concrete findings fixed: hostname regex escaping; bounded collection keys and size; Inventory card IDs nonempty; int64 variant length; unique SKU diagnostics path; Shopify domain/mapping consistency.
+Review cautions resolved by evidence: all pinned package versions were read from npm registry and the cloud lockfile bootstrap succeeded (GitHub Actions run40450681402). tsconfig is ES2022 + ESNext + Bundler + react-jsx with strict/noEmit; no removed Node10/baseUrl options. Production migration uses a dedicated cloud workflow, not deployment dependencies. Unit tests are Node-only; browser component behavior uses Playwright. Player cancellation only before acceptance and merchant-only release are intentional; transition SQL locks handle duplicates.
+Remaining source-of-truth service checks include catalogue whitelist, quotas, sandbox restrictions and full request state integrity; covered by cloud tests. No local source/dependency/build was created.
