@@ -152,6 +152,27 @@ describe.skipIf(!connectionString)('PostgreSQL service integrity',()=>{
   await expect(service.execute('request.create',{quoteId:q.quoteId,idempotencyKey:randomUUID(),displayHandle:''},player.token)).rejects.toMatchObject({status:429});
   expect((await pool.query('SELECT count(*)::int AS n FROM df_quotes')).rows[0].n).toBe(1);
  });
+ it('avoids FK/rate deadlocks between fresh quotes and stale request refreshes',async()=>{
+  const q=await quote();
+  shop=(await service.execute('shop.save',{...saveBody(shop),inventory:shop.inventory.map(i=>({...i,priceCents:111}))},merchant.token)).shop;
+  const b=(await service.execute('player.create',{})).access;
+  const results=await Promise.allSettled([
+   service.execute('request.create',{quoteId:q.quoteId,idempotencyKey:randomUUID(),displayHandle:''},player.token),
+   other.execute('quote.create',{shopId:shop.id,wants:[{cardId:cards[0].id,quantity:1}],options:DEFAULT_OPTIONS},b.token)
+  ]);
+  expect(results[0].status).toBe('rejected');
+  expect((results[0] as PromiseRejectedResult).reason).toMatchObject({status:409,code:'stale_quote'});
+  expect(results[1].status).toBe('fulfilled');
+  const renewed=(results[0] as PromiseRejectedResult).reason.extra as QuoteEnvelope;
+  shop=(await service.execute('shop.save',{...saveBody(shop),inventory:shop.inventory.map(i=>({...i,priceCents:122}))},merchant.token)).shop;
+  const same=await Promise.allSettled([
+   service.execute('quote.create',{shopId:shop.id,wants:[{cardId:cards[0].id,quantity:1}],options:DEFAULT_OPTIONS},player.token),
+   other.execute('request.create',{quoteId:renewed.quoteId,idempotencyKey:randomUUID(),displayHandle:''},player.token)
+  ]);
+  expect(same[0].status).toBe('fulfilled');
+  expect(same[1].status).toBe('rejected');
+  expect((same[1] as PromiseRejectedResult).reason).toMatchObject({status:409,code:'stale_quote'});
+ },15000);
  it('permits mapped Shopify only for real shops and keeps pull requests exclusive',async()=>{
   const real=await service.execute('shop.create',{sandbox:false,name:'Real test store'});
   const saved=await service.execute('shop.save',{...saveBody(real.shop),domain:'fixture.myshopify.com',checkoutMode:'shopify',inventory:[{sku:'mapped',cardId:cards[0].id,quantity:2,priceCents:100,condition:'NM',language:'EN',variantId:'123456'}]},real.access.token);

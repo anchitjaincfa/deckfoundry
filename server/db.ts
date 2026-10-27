@@ -14,10 +14,13 @@ export async function transaction<T>(pool:Pool,fn:(client:PoolClient)=>Promise<T
  let releaseError:Error|undefined;
  try {await c.query('BEGIN');const result=await fn(c);await c.query('COMMIT');return result}
  catch(e){
+  const persist=!!(e && typeof e==='object' && 'persist' in e && e.persist===true);
   try{
-   if(e && typeof e==='object' && 'persist' in e && e.persist===true)await c.query('COMMIT');
-   else await c.query('ROLLBACK');
-  }catch(cleanup){releaseError=cleanup instanceof Error?cleanup:new Error('Transaction cleanup failed')}
+   await c.query(persist?'COMMIT':'ROLLBACK');
+  }catch(cleanup){
+   releaseError=cleanup instanceof Error?cleanup:new Error('Transaction cleanup failed');
+   if(persist)throw releaseError;
+  }
   throw e;
  }finally{c.release(releaseError)}
 }
