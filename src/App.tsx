@@ -102,7 +102,7 @@ function PlayerApp(){
  const ownedTypes=Object.values(data.collection).filter(n=>n>0).length;
  const navs:Array<[Page,string,string]>=[['workbench','▤','Deck workbench'],['collection','▦','My collection'],['decks','▱','Deck library'],['merchant','◇','Shop console'],['activity','↗','My requests']];
  return <div className="shell">
-  <aside className="sidebar"><a href="/" className="brand" aria-label="DeckFoundry home"><span className="brand-mark">D<span/></span><span>Deck<span className="brand-light">Foundry</span><small>BUILD THE NEXT SIXTY.</small></span></a>
+  <aside className="sidebar"><a href="/" className="brand"><span className="brand-mark" aria-hidden="true">D<span/></span><span>Deck<span className="brand-light">Foundry</span><small aria-hidden="true">BUILD THE NEXT SIXTY.</small></span></a>
    <div className="sidebar-label">YOUR PLAY SPACE</div><nav aria-label="Main navigation">{navs.map(([id,icon,label])=><button key={id} className={page===id?'nav-item active':'nav-item'} aria-current={page===id?'page':undefined} onClick={()=>setPage(id)}><span aria-hidden="true">{icon}</span>{label}{id==='collection'&&<small>{ownedTypes}</small>}</button>)}</nav>
    <div className="sidebar-bottom"><div className="shop-avatar">P</div><strong>{shop.name}</strong><small>{shop.id==='demo'?'Example shop · fictional prices':shop.sandbox?'Your isolated sandbox':'Your configured shop'}</small><button className="sidebar-link" onClick={()=>setPage('merchant')}>Open shop console ↗</button><hr/><p>Made for the cards you have.<br/>And the deck you’re building.</p></div>
   </aside>

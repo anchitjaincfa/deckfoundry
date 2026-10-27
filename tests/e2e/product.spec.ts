@@ -1,9 +1,17 @@
 import {test,expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import {starterDecks} from '../../src/lib/seed';
+import {exportDeck} from '../../src/lib/domain';
 test('workbench, collection and confirmed manual identification',async({page})=>{
  await page.goto('/');
  await expect(page).toHaveTitle(/DeckFoundry/);
  await expect(page.getByRole('progressbar',{name:'Deck completion'})).toHaveAttribute('aria-valuenow','70');
+ await page.getByRole('button',{name:'＋ Import decklist',exact:true}).click();
+ await page.getByLabel('Deck name',{exact:true}).fill('Cloud import deck');
+ await page.getByLabel('Decklist',{exact:true}).fill(exportDeck(starterDecks[0].lines,(await import('../../src/lib/seed')).cards));
+ await page.getByRole('button',{name:'Check decklist',exact:true}).click();
+ await page.getByRole('button',{name:'Save deck draft →',exact:true}).click();
+ await expect(page.locator('#active-deck option:checked')).toHaveText('Cloud import deck');
  const nav=page.getByRole('navigation',{name:'Main navigation'});
  await nav.getByRole('button',{name:/My collection/}).click();
  const dreepy=page.getByLabel('Dreepy quantity',{exact:true}).first();const prior=Number(await dreepy.inputValue());
@@ -34,6 +42,7 @@ test('cloud pull request acceptance, release and stock-safe workflow',async({pag
  await page.getByRole('button',{name:'Accept hold',exact:true}).click();
  await expect(page.getByRole('button',{name:'Release stock',exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Release stock',exact:true}).click();
+ await page.getByLabel('Status',{exact:true}).selectOption('all');
  await expect(page.getByText('released',{exact:true}).first()).toBeVisible();
  await nav.getByRole('button',{name:/My requests/}).click();
  await expect(page.locator('.status-released')).toHaveCount(1);

@@ -9,3 +9,6 @@
 
 /* Maintain readable contrast for compact metadata. */
 .breadcrumb,.table-toolbar>span,.card-name small,.card-name small span,.row-count small,.row-price small,.panel-foot,.inventory-date,.collection-card>small,.library-meta,.library-body>p,.fine-print,.footer p,.footer>div span,.request-top>small,.cart-line small,.quote-meta,.embed-brand small{color:#58684d}
+
+/* Browser axe findings: readable CTA and eyebrow contrast. */
+:root{--orange:#b74b22}.eyebrow{color:#58684d}
