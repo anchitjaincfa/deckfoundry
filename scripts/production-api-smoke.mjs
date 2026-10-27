@@ -1,38 +1,44 @@
 import {randomUUID} from 'node:crypto';
 const base=new URL(process.env.BASE_URL||'');if(base.protocol!=='https:')throw new Error('HTTPS required');
-async function call(action,body,token,query={},expected=200){const url=new URL('/api/index',base);url.search=new URLSearchParams({action,...query});const response=await fetch(url,{method:body===undefined?'GET':'POST',headers:{...(body===undefined?{}:{'Content-Type':'application/json'}),...(token?{Authorization:'Bearer '+token}:{})},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(25000)});let data;try{data=await response.json()}catch{throw new Error(action+' returned non-JSON HTTP '+response.status)}if(response.status!==expected)throw new Error(action+' expected HTTP '+expected+', got '+response.status+' ('+(data.error?.code||'unknown')+')');return data;}
+async function call(action,body,token,query={},expected=200){const url=new URL('/api/index',base);url.search=new URLSearchParams({action,...query});const response=await fetch(url,{method:body===undefined?'GET':'POST',headers:{...(body===undefined?{}:{'Content-Type':'application/json'}),...(token?{Authorization:'Bearer '+token}:{})},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(25000),redirect:'error'});let data;try{data=await response.json()}catch{throw new Error(action+' returned non-JSON HTTP '+response.status)}if(response.status!==expected)throw new Error(action+' expected HTTP '+expected+', got '+response.status+' ('+(data?.error?.code||'unknown')+')');return data;}
 const assert=(condition,message)=>{if(!condition)throw new Error(message)};
 const health=await call('health');assert(health.ok&&health.database&&health.runtimeRestricted,'Health/role failed');
 const a=await call('player.create',{}),b=await call('player.create',{});
-await call('player.get',undefined,b.access.token,{id:a.access.id},404);
+assert((await call('player.get',undefined,a.access.token,{id:a.access.id})).player.id===a.access.id,'Own workspace read failed');
+assert((await call('player.get',undefined,b.access.token,{id:a.access.id},404)).error.code==='not_found','Cross-player denial code');
 const owner=await call('shop.create',{name:'Production API QA',sandbox:true});
 let shop=owner.shop,merchant=owner.access;
 const item=shop.inventory.find(i=>i.quantity>0&&['NM','LP'].includes(i.condition));
 assert(item,'No fixture stock');
 const options={allowBasicEnergyEquivalents:false,minCondition:'LP',budgetCents:null};
 const createQuote=()=>call('quote.create',{shopId:shop.id,wants:[{cardId:item.cardId,quantity:1}],options},a.access.token);
-let q=await createQuote();const key=randomUUID();
+let q=await createQuote();assert(q.quote.lines.length>0&&q.quote.lines.reduce((n,l)=>n+l.quantity,0)===1&&q.quote.lines.every(l=>l.cardId===item.cardId)&&q.quote.shortfalls.length===0,'One-unit quote fixture invalid');
+assert((await call('request.create',{quoteId:q.quoteId,idempotencyKey:randomUUID(),displayHandle:'API QA'},b.access.token,{},404)).error.code==='not_found','Quote ownership denial failed');const key=randomUUID();
 const request=await call('request.create',{quoteId:q.quoteId,idempotencyKey:key,displayHandle:'API QA'},a.access.token);
 const replay=await call('request.create',{quoteId:q.quoteId,idempotencyKey:key,displayHandle:'API QA'},a.access.token);
 assert(replay.request.id===request.request.id,'Idempotency mismatch');
+assert((await call('request.list',undefined,a.access.token)).requests.filter(r=>r.id===request.request.id).length===1,'Request duplicated');
+assert((await call('request.list',undefined,b.access.token)).requests.length===0,'Cross-player request visibility');
+assert((await call('request.transition',{id:request.request.id,status:'accepted'},a.access.token,{},409)).error.code==='invalid','Player self-accept allowed');
+assert((await call('request.transition',{id:request.request.id,status:'cancelled'},b.access.token,{},404)).error.code==='not_found','Foreign cancellation allowed');
 const before=new Map(shop.inventory.map(i=>[i.sku,i.quantity]));
 const accepted=await call('request.transition',{id:request.request.id,status:'accepted'},merchant.token);shop=accepted.shop;
-for(const l of q.quote.lines)assert(shop.inventory.find(i=>i.sku===l.sku).quantity===before.get(l.sku)-l.quantity,'Stock was not deducted');
-await call('shop.save',{id:owner.shop.id,revision:owner.shop.revision,name:owner.shop.name,accent:owner.shop.accent,domain:owner.shop.domain,checkoutMode:owner.shop.checkoutMode,inventory:owner.shop.inventory},merchant.token,{},409);
+assert(accepted.request.status==='accepted','Acceptance status wrong');const deltas=new Map();for(const l of q.quote.lines)deltas.set(l.sku,(deltas.get(l.sku)||0)+l.quantity);for(const [sku,quantity]of before){const actual=shop.inventory.find(i=>i.sku===sku);assert(actual&&actual.quantity===quantity-(deltas.get(sku)||0),'Acceptance stock accounting mismatch');}
+assert((await call('shop.save',{id:owner.shop.id,revision:owner.shop.revision,name:owner.shop.name,accent:owner.shop.accent,domain:owner.shop.domain,checkoutMode:owner.shop.checkoutMode,inventory:owner.shop.inventory},merchant.token,{},409)).error.code==='stale_revision','Stale editor denial incorrect');
 const released=await call('request.transition',{id:request.request.id,status:'released'},merchant.token);shop=released.shop;
-for(const [sku,quantity] of before)assert(shop.inventory.find(i=>i.sku===sku).quantity===quantity,'Release did not restore exact stock');
-await call('request.transition',{id:request.request.id,status:'released'},merchant.token,{},409);
+assert(released.request.status==='released','Release status wrong');for(const [sku,quantity] of before){const actual=shop.inventory.find(i=>i.sku===sku);assert(actual&&actual.quantity===quantity,'Release did not restore exact stock');}
+assert((await call('request.transition',{id:request.request.id,status:'released'},merchant.token,{},409)).error.code==='invalid','Duplicate release denial incorrect');
 const list=await call('request.list',undefined,merchant.token,{shopId:shop.id});
 assert(list.requests.some(r=>r.id===request.request.id&&r.status==='released'),'Request history missing');
-assert(list.requests.every(r=>!('playerId'in r)&&!('collection'in r)&&!('gaps'in r.quote)),'Merchant privacy projection failed');
+const permitted=new Set(['id','shopId','status','quote','createdAt','displayHandle','pickupCode']);function privateKeys(value){if(!value||typeof value!=='object')return false;return Object.entries(value).some(([k,v])=>['token','access','playerId','collection','gaps'].includes(k)||privateKeys(v))}assert(list.requests.every(r=>Object.keys(r).every(k=>permitted.has(k))&&r.quote&&!privateKeys(r)),'Merchant privacy projection failed');
 q=await createQuote();
 shop=(await call('shop.save',{id:shop.id,revision:shop.revision,name:shop.name,accent:shop.accent,domain:shop.domain,checkoutMode:shop.checkoutMode,inventory:shop.inventory.map(i=>i.cardId===item.cardId?{...i,priceCents:i.priceCents+1}:i)},merchant.token)).shop;
 const refreshed=await call('request.create',{quoteId:q.quoteId,idempotencyKey:randomUUID(),displayHandle:'API QA'},a.access.token,{},409);
-assert(refreshed.error.code==='stale_quote'&&refreshed.quoteId&&refreshed.diff.length>0,'Stale quote did not require reconfirmation');
+assert(refreshed.error.code==='stale_quote'&&refreshed.quoteId&&refreshed.diff.some(d=>d.cardId===item.cardId&&d.after.totalCents===d.before.totalCents+1)&&refreshed.quote.totalCents===q.quote.totalCents+1,'Stale quote did not require the correct one-cent reconfirmation');
 const freshRequest=await call('request.create',{quoteId:refreshed.quoteId,idempotencyKey:randomUUID(),displayHandle:'API QA'},a.access.token);
-await call('request.transition',{id:freshRequest.request.id,status:'cancelled'},a.access.token);
+assert(freshRequest.request.status==='requested','Fresh quote did not create requested state');assert((await call('request.transition',{id:freshRequest.request.id,status:'cancelled'},a.access.token)).request.status==='cancelled','Cancellation failed');const afterCancel=(await call('shop.get',undefined,undefined,{id:shop.id})).shop;assert(afterCancel.inventory.every(i=>i.quantity===shop.inventory.find(old=>old.sku===i.sku)?.quantity),'Unaccepted cancellation changed stock');
 const rotated=await call('player.rotate',{id:a.access.id},a.access.token);
-await call('player.get',undefined,a.access.token,{id:a.access.id},404);
+assert((await call('player.get',undefined,a.access.token,{id:a.access.id},404)).error.code==='not_found','Rotated key still valid');
 const current=await call('player.get',undefined,rotated.access.token,{id:a.access.id});
-await call('player.save',{id:a.access.id,revision:current.player.revision,data:current.player.data},rotated.access.token);
+const saved=await call('player.save',{id:a.access.id,revision:current.player.revision,data:current.player.data},rotated.access.token);assert(saved.player.revision===current.player.revision+1,'Save revision not incremented');assert((await call('player.save',{id:a.access.id,revision:current.player.revision,data:current.player.data},rotated.access.token,{},409)).error.code==='stale_revision','Stale player save not rejected');
 console.log('Production API verified: health, DML role, tenant isolation, quotes, idempotency, accept/release stock, stale editor, private history, stale-price reconfirmation, cancellation, key rotation, workspace save.');
